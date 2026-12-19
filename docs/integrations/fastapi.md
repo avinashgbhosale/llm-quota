@@ -5,6 +5,11 @@ handler; when `scope_fn` is provided, it also installs pure ASGI middleware.
 The middleware reserves one request for each HTTP request and keeps the quota
 context open until a streaming response body finishes.
 
+!!! warning "Use authenticated identity for scopes"
+    `scope_fn` must derive keys from authenticated principals, such as a
+    session identity or verified token claims. Never use raw client headers
+    unless an upstream gateway sets them after authentication.
+
 ```python
 from fastapi import FastAPI, Request
 from llm_quota import Policy, QuotaGuard
@@ -13,10 +18,11 @@ from llm_quota.integrations.fastapi import get_quota, setup
 app = FastAPI()
 guard = QuotaGuard()
 
+# Provided by authentication middleware or a dependency.
 setup(
     app,
     guard,
-    scope_fn=lambda request: f"tenant:{request.headers.get('X-Tenant', 'anonymous')}",
+    scope_fn=lambda request: f"user:{request.state.user.id}",
     policy=Policy(max_cost_usd=5.00, max_requests=500),
     exclude_paths=("/health", "/metrics"),
 )
@@ -45,7 +51,7 @@ from llm_quota.integrations.fastapi import quota_dependency
 
 route_quota = quota_dependency(
     guard,
-    scope_fn=lambda request: f"user:{request.headers.get('X-User', 'anonymous')}",
+    scope_fn=lambda request: f"user:{request.state.user.id}",
     policy=Policy(max_requests=50),
 )
 

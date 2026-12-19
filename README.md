@@ -188,6 +188,10 @@ Use `await guard.astatus(...)` from async code.
 
 ### FastAPI / Starlette
 
+Derive quota scopes from authenticated principals, such as a session identity
+or verified token claim, rather than raw client headers. Only trust headers
+when an upstream gateway sets them after authentication.
+
 ```python
 from fastapi import FastAPI, Request
 from llm_quota import Policy, QuotaGuard
@@ -195,10 +199,11 @@ from llm_quota.integrations.fastapi import get_quota, setup
 
 app = FastAPI()
 guard = QuotaGuard()
+# Provided by authentication middleware or a dependency.
 setup(
     app,
     guard,
-    scope_fn=lambda request: f"tenant:{request.headers['x-tenant']}",
+    scope_fn=lambda request: f"user:{request.state.user.id}",
     policy=Policy(max_cost_usd=5),
 )
 
@@ -218,15 +223,16 @@ route-level dependency injection.
 ### Flask
 
 ```python
-from flask import Flask
+from flask import Flask, g
 from llm_quota import QuotaGuard
 from llm_quota.integrations.flask import FlaskQuota, current_quota
 
 app = Flask(__name__)
+# The authentication layer sets g.user for each request.
 quota = FlaskQuota(
     QuotaGuard(),
     app,
-    scope_fn=lambda request: f"user:{request.headers.get('X-User', 'anonymous')}",
+    scope_fn=lambda request: f"user:{g.user.id}",
 )
 
 
@@ -247,7 +253,7 @@ configure `LLM_QUOTA` in settings:
 ```python
 LLM_QUOTA = {
     "GUARD": guard,
-    "SCOPE_FN": lambda request: f"tenant:{request.headers.get('X-Tenant')}",
+    "SCOPE_FN": lambda request: f"user:{request.user.pk}",
     "POLICY": Policy(max_requests=500),
     "EXCLUDE_PATHS": ["/health"],
     "LIMIT_KWARGS": {},

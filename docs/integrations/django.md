@@ -2,14 +2,20 @@
 
 Install the `django` extra and add the middleware to `MIDDLEWARE`. Configure
 the guard, scope resolver, policy, exclusions, and limit arguments in
-`LLM_QUOTA`.
+`LLM_QUOTA`. Place `QuotaMiddleware` after Django's `AuthenticationMiddleware`
+so `request.user` is available.
+
+!!! warning "Use authenticated identity for scopes"
+    `scope_fn` must derive keys from authenticated principals, such as a
+    session identity or verified token claims. Never use raw client headers
+    unless an upstream gateway sets them after authentication.
 
 ```python
 from llm_quota import Policy, QuotaGuard
 
 LLM_QUOTA = {
     "GUARD": QuotaGuard(),
-    "SCOPE_FN": lambda request: f"tenant:{request.headers.get('X-Tenant', 'anonymous')}",
+    "SCOPE_FN": lambda request: f"user:{request.user.pk}",
     "POLICY": Policy(max_cost_usd=5.00, max_requests=500),
     "EXCLUDE_PATHS": ["/health", "/metrics"],
     "LIMIT_KWARGS": {},
@@ -45,7 +51,7 @@ from llm_quota.integrations.django import quota_limit
 
 
 @quota_limit(
-    scope_fn=lambda request: f"user:{request.headers.get('X-User', 'anonymous')}",
+    scope_fn=lambda request: f"user:{request.user.pk}",
     max_requests=30,
 )
 def private_chat(request):

@@ -3,16 +3,22 @@
 Install the `flask` extra. `FlaskQuota` can register app-wide quota handling
 and exposes a route decorator for per-view configuration.
 
+!!! warning "Use authenticated identity for scopes"
+    `scope_fn` must derive keys from authenticated principals, such as a
+    session identity or verified token claims. Never use raw client headers
+    unless an upstream gateway sets them after authentication.
+
 ```python
-from flask import Flask
+from flask import Flask, g
 from llm_quota import Policy, QuotaGuard
 from llm_quota.integrations.flask import FlaskQuota, current_quota
 
 app = Flask(__name__)
+# The authentication layer sets g.user for each request.
 quota = FlaskQuota(
     QuotaGuard(),
     app,
-    scope_fn=lambda request: f"tenant:{request.headers.get('X-Tenant', 'anonymous')}",
+    scope_fn=lambda request: f"user:{g.user.id}",
     policy=Policy(max_cost_usd=5.00, max_requests=500),
     exclude_paths=("/health", "/metrics"),
 )
@@ -38,7 +44,7 @@ arguments override app defaults.
 ```python
 @app.post("/private/chat")
 @quota.limit(
-    scope_fn=lambda request: f"user:{request.headers.get('X-User', 'anonymous')}",
+    scope_fn=lambda request: f"user:{g.user.id}",
     max_requests=30,
 )
 def private_chat() -> dict[str, bool]:
