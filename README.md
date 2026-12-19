@@ -1,5 +1,7 @@
 # llm-quota
 
+[Documentation](https://avinashgbhosale.github.io/llm-quota/)
+
 `llm-quota` is a lightweight Python library for enforcing LLM budgets across
 users, tenants, and organizations. It supports USD cost, token, request, and
 latency limits with sync and async APIs, and has **zero core dependencies**.

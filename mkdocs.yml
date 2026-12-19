@@ -1,0 +1,81 @@
+site_name: llm-quota
+site_url: https://avinashgbhosale.github.io/llm-quota/
+repo_url: https://github.com/avinashgbhosale/llm-quota
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            show_source: false
+            docstring_style: google
+            members_order: source
+            show_signature_annotations: true
+            separate_signature: true
+            filters: ["!^_"]
+
+markdown_extensions:
+  - admonition
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.details
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Concepts:
+      - Scopes and policies: concepts/scopes-and-policies.md
+      - Windows: concepts/windows.md
+      - Reservations: concepts/reservations.md
+      - Breach behavior: concepts/breach-behavior.md
+  - Guides:
+      - Streaming: guides/streaming.md
+      - Estimation: guides/estimation.md
+      - Storage: guides/storage.md
+      - Pricing: guides/pricing.md
+      - Hooks and status: guides/hooks-and-status.md
+  - Integrations:
+      - FastAPI: integrations/fastapi.md
+      - Flask: integrations/flask.md
+      - Django: integrations/django.md
+  - API reference:
+      - Core: reference/core.md
+      - Types: reference/types.md
+      - Exceptions: reference/exceptions.md
+      - Stores: reference/stores.md
+      - Pricing: reference/pricing.md
+      - Extractors: reference/extractors.md
+      - Estimation: reference/estimation.md
+      - Integrations: reference/integrations.md
+  - Changelog: changelog.md
+
+strict: true

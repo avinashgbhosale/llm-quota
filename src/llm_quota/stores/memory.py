@@ -87,6 +87,7 @@ class InMemoryStore(QuotaStore):
     """Thread-safe store with fixed windows and exact rolling-window accounting."""
 
     def __init__(self, *, clock: Callable[[], float] = time.time) -> None:
+        """Initialize the store with an optional clock for deterministic windows."""
         self._clock = clock
         self._lock = threading.RLock()
         self._buckets: dict[BucketKey, list[_Entry]] = {}
@@ -192,6 +193,7 @@ class InMemoryStore(QuotaStore):
         )
 
     def reserve(self, scopes: Sequence[Scope], reservation: Reservation) -> ReserveResult:
+        """Atomically check and reserve capacity across the requested scopes."""
         with self._lock:
             now = self._clock()
             bucket_keys: list[BucketKey] = []
@@ -267,6 +269,7 @@ class InMemoryStore(QuotaStore):
             )
 
     def commit(self, reservation_id: str, usage: Usage) -> dict[str, UsageSnapshot]:
+        """Reconcile a pending reservation with actual usage."""
         with self._lock:
             active = self._reservations.pop(reservation_id, None)
             if active is None:
@@ -309,6 +312,7 @@ class InMemoryStore(QuotaStore):
             return snapshots
 
     def release(self, reservation_id: str) -> None:
+        """Release a pending reservation without recording usage."""
         with self._lock:
             active = self._reservations.pop(reservation_id, None)
             if active is None:
@@ -324,12 +328,14 @@ class InMemoryStore(QuotaStore):
                     self._buckets.pop(bkey, None)
 
     def get_usage(self, scope: str, policy: Policy) -> UsageSnapshot:
+        """Return current usage for a scope under the supplied policy window."""
         with self._lock:
             now = self._clock()
             _, snap = self._prune_and_snapshot(scope, policy, now)
             return snap
 
     def reset(self, scope: str | None = None) -> None:
+        """Clear one exact scope, or all scopes when scope is None."""
         with self._lock:
             if scope is None:
                 self._buckets.clear()

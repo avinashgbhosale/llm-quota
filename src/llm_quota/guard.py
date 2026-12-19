@@ -442,6 +442,7 @@ class LimitContext:
         )
 
     def __enter__(self) -> LimitContext:
+        """Reserve capacity and return the active synchronous quota context."""
         result = self._guard.store.reserve(self.scopes, self._reservation)
         self._apply_reserve_result(result)
         return self
@@ -452,6 +453,7 @@ class LimitContext:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
+        """Close streams, then commit usage or release an unused reservation."""
         if self._closed or self._reservation_id is None:
             return
         self._closed = True
@@ -483,6 +485,7 @@ class LimitContext:
             self._check_latency_after_commit()
 
     async def __aenter__(self) -> LimitContext:
+        """Reserve capacity asynchronously and return the active quota context."""
         result = await self._guard.store.areserve(self.scopes, self._reservation)
         self._apply_reserve_result(result)
         return self
@@ -493,6 +496,7 @@ class LimitContext:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
+        """Close streams, then asynchronously commit or release the reservation."""
         if self._closed or self._reservation_id is None:
             return
         self._closed = True
@@ -742,6 +746,7 @@ class QuotaGuard:
         token_counter: Callable[[str], int] | None = None,
         extractors: Sequence[UsageExtractor] = (),
     ) -> None:
+        """Create a guard with optional storage, pricing, hooks, and token counting."""
         self.store: QuotaStore = store if store is not None else InMemoryStore()
         self.pricing: PricingRegistry = pricing if pricing is not None else PricingRegistry()
         self.on_warning: WarningHook | None = on_warning
@@ -777,7 +782,18 @@ class QuotaGuard:
         release_on_error: bool = True,
         auto_extract: bool = True,
     ) -> _LimitHandle:
-        """Create a sync/async context manager or decorator enforcing quota limits."""
+        """Create a sync/async context manager or decorator enforcing quota limits.
+
+        Args:
+            scope: Scope key or resolver receiving the decorated call arguments.
+            scopes: Multiple scopes, or a resolver returning them.
+            policy: Policy for a single scope; individual limits may be passed instead.
+            max_completion_tokens: Per-call output ceiling used for pre-flight estimation.
+            max_output_tokens: Policy limit on output tokens accumulated in the window.
+            prompt: Input text or messages used to estimate input tokens.
+            release_on_error: Release errors with no recorded usage when True.
+            auto_extract: Extract usage from decorated function results when True.
+        """
         return _LimitHandle(
             guard=self,
             scope=scope,
@@ -807,12 +823,15 @@ class QuotaGuard:
         )
 
     def get_usage(self, scope: str, policy: Policy | None = None) -> UsageSnapshot:
+        """Return usage in the scope's active window, using a default policy if omitted."""
         return self.store.get_usage(scope, policy or Policy())
 
     async def aget_usage(self, scope: str, policy: Policy | None = None) -> UsageSnapshot:
+        """Asynchronously return usage in the scope's active window."""
         return await self.store.aget_usage(scope, policy or Policy())
 
     def status(self, scope: str, policy: Policy) -> QuotaStatus:
+        """Return usage, remaining configured limits, exhaustion, and reset time."""
         usage = self.store.get_usage(scope, policy)
         remaining = self._remaining(policy, usage)
         limits = self._limits(policy)
@@ -825,6 +844,7 @@ class QuotaGuard:
         )
 
     async def astatus(self, scope: str, policy: Policy) -> QuotaStatus:
+        """Asynchronously return usage, remaining limits, exhaustion, and reset time."""
         usage = await self.store.aget_usage(scope, policy)
         remaining = self._remaining(policy, usage)
         limits = self._limits(policy)
@@ -864,7 +884,9 @@ class QuotaGuard:
         }
 
     def reset(self, scope: str | None = None) -> None:
+        """Clear one exact scope's usage, or all stored usage when scope is None."""
         self.store.reset(scope)
 
     async def areset(self, scope: str | None = None) -> None:
+        """Asynchronously clear one exact scope's usage or all stored usage."""
         await self.store.areset(scope)

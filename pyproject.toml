@@ -43,6 +43,11 @@ fastapi = ["fastapi>=0.100.0", "starlette>=0.27.0"]
 flask = ["flask>=3.0"]
 django = ["django>=4.2"]
 all = ["redis>=5.0.0", "fastapi>=0.100.0", "starlette>=0.27.0", "flask>=3.0", "django>=4.2"]
+docs = [
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.25",
+    "pymdown-extensions>=10.2,<12",
+]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",

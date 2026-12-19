@@ -30,16 +30,21 @@ class QuotaStore(ABC):
         """Reset stored usage for a specific scope, or all scopes if None."""
 
     async def areserve(self, scopes: Sequence[Scope], reservation: Reservation) -> ReserveResult:
+        """Asynchronously reserve capacity using the synchronous implementation by default."""
         return self.reserve(scopes, reservation)
 
     async def acommit(self, reservation_id: str, usage: Usage) -> dict[str, UsageSnapshot]:
+        """Asynchronously commit usage using the synchronous implementation by default."""
         return self.commit(reservation_id, usage)
 
     async def arelease(self, reservation_id: str) -> None:
+        """Asynchronously release a reservation using the synchronous implementation by default."""
         self.release(reservation_id)
 
     async def aget_usage(self, scope: str, policy: Policy) -> UsageSnapshot:
+        """Asynchronously read usage using the synchronous implementation by default."""
         return self.get_usage(scope, policy)
 
     async def areset(self, scope: str | None = None) -> None:
+        """Asynchronously reset usage using the synchronous implementation by default."""
         self.reset(scope)

@@ -56,10 +56,13 @@ def budget_exceeded_response(exc: BudgetExceededError) -> Any:
 
 
 class QuotaMiddleware:
+    """Apply request-wide synchronous quotas from Django settings."""
+
     sync_capable = True
     async_capable = False
 
     def __init__(self, get_response: Callable[[Any], Any]) -> None:
+        """Resolve quota settings and wrap Django's synchronous response handler."""
         self.get_response = get_response
         self.guard, self.scope_fn, self.policy, self.exclude_paths, self.limit_kwargs = (
             _configured()
@@ -82,6 +85,7 @@ class QuotaMiddleware:
             return budget_exceeded_response(exc)
 
     def process_exception(self, request: Any, exception: BaseException) -> Any:
+        """Convert quota breaches raised by a view into HTTP 429 responses."""
         if isinstance(exception, BudgetExceededError):
             return budget_exceeded_response(exception)
         return None

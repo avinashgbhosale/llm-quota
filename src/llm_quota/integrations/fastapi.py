@@ -41,6 +41,7 @@ class QuotaMiddleware:
         exclude_paths: Sequence[str] = (),
         **limit_kwargs: Any,
     ) -> None:
+        """Configure request scope, policy, excluded paths, and limit arguments."""
         self.app = app
         self.guard = guard
         self.scope_fn = scope_fn
