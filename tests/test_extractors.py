@@ -27,7 +27,27 @@ def test_openai_object() -> None:
 def test_anthropic_dict_and_langchain() -> None:
     assert extract_usage(
         {"usage": {"input_tokens": 10, "output_tokens": 4, "cache_read_input_tokens": 2}}
-    ) == Usage(input_tokens=10, output_tokens=4, cached_input_tokens=2)
+    ) == Usage(input_tokens=12, output_tokens=4, cached_input_tokens=2)
+    assert extract_usage(
+        SimpleNamespace(
+            usage=SimpleNamespace(
+                input_tokens=100,
+                output_tokens=5,
+                cache_read_input_tokens=900,
+                cache_creation_input_tokens=0,
+            )
+        )
+    ) == Usage(input_tokens=1_000, output_tokens=5, cached_input_tokens=900)
+    assert extract_usage(
+        {
+            "usage": {
+                "input_tokens": 100,
+                "output_tokens": 5,
+                "cache_read_input_tokens": 900,
+                "cache_creation_input_tokens": 100,
+            }
+        }
+    ) == Usage(input_tokens=1_100, output_tokens=5, cached_input_tokens=900)
     assert extract_usage(
         SimpleNamespace(
             usage_metadata={"input_tokens": 5, "output_tokens": 6, "total_tokens": 11},

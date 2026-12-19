@@ -31,6 +31,8 @@ def _extract_from_mapping(data: dict[str, Any], *, model: str | None = None) -> 
             "output_tokens",
             "total_tokens",
             "cost_usd",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
         )
     )
     if not has_known_keys:
@@ -50,11 +52,16 @@ def _extract_from_mapping(data: dict[str, Any], *, model: str | None = None) -> 
     total_tokens = _int_or_zero(raw_total) if raw_total is not None else None
 
     cached = 0
-    prompt_details = usage_obj.get("prompt_tokens_details") or usage_obj.get("input_tokens_details")
-    if isinstance(prompt_details, dict):
-        cached = _int_or_zero(prompt_details.get("cached_tokens", 0))
-    elif "cache_read_input_tokens" in usage_obj:
+    if "cache_read_input_tokens" in usage_obj or "cache_creation_input_tokens" in usage_obj:
         cached = _int_or_zero(usage_obj.get("cache_read_input_tokens", 0))
+        cache_creation = _int_or_zero(usage_obj.get("cache_creation_input_tokens", 0))
+        input_tokens += cached + cache_creation
+    else:
+        prompt_details = (
+            usage_obj.get("prompt_tokens_details") or usage_obj.get("input_tokens_details")
+        )
+        if isinstance(prompt_details, dict):
+            cached = _int_or_zero(prompt_details.get("cached_tokens", 0))
 
     raw_cost = usage_obj.get("cost_usd")
     cost_usd = float(raw_cost) if isinstance(raw_cost, (int, float)) else None
@@ -138,13 +145,21 @@ def extract_usage(
         total_tokens = _int_or_zero(raw_total) if raw_total is not None else None
 
         cached = 0
-        details = getattr(usage_attr, "prompt_tokens_details", None) or getattr(
-            usage_attr, "input_tokens_details", None
-        )
-        if details is not None:
-            cached = _int_or_zero(getattr(details, "cached_tokens", 0))
-        elif getattr(usage_attr, "cache_read_input_tokens", None) is not None:
+        has_anthropic_cache = hasattr(
+            usage_attr, "cache_read_input_tokens"
+        ) or hasattr(usage_attr, "cache_creation_input_tokens")
+        if has_anthropic_cache:
             cached = _int_or_zero(getattr(usage_attr, "cache_read_input_tokens", 0))
+            cache_creation = _int_or_zero(
+                getattr(usage_attr, "cache_creation_input_tokens", 0)
+            )
+            input_tokens += cached + cache_creation
+        else:
+            details = getattr(usage_attr, "prompt_tokens_details", None) or getattr(
+                usage_attr, "input_tokens_details", None
+            )
+            if details is not None:
+                cached = _int_or_zero(getattr(details, "cached_tokens", 0))
 
         return Usage(
             input_tokens=input_tokens,
