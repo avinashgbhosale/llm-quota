@@ -92,9 +92,7 @@ class InMemoryStore(QuotaStore):
         self._buckets: dict[BucketKey, list[_Entry]] = {}
         self._reservations: dict[str, _ActiveReservation] = {}
 
-    def _bucket_key(
-        self, scope: str, policy: Policy, now: float
-    ) -> tuple[BucketKey, float | None]:
+    def _bucket_key(self, scope: str, policy: Policy, now: float) -> tuple[BucketKey, float | None]:
         window_seconds = policy.window_seconds
         if window_seconds is None:
             return (scope, "lifetime", None, None), None
@@ -104,9 +102,7 @@ class InMemoryStore(QuotaStore):
         return (scope, "fixed", window_seconds, bucket_id), window_seconds
 
     def _prune_fixed_buckets(self, scope: str, window_seconds: float, bucket_id: int) -> None:
-        active_keys = {
-            key for active in self._reservations.values() for key in active.bucket_keys
-        }
+        active_keys = {key for active in self._reservations.values() for key in active.bucket_keys}
         for key in tuple(self._buckets):
             if (
                 key[0] == scope

@@ -57,8 +57,8 @@ def _extract_from_mapping(data: dict[str, Any], *, model: str | None = None) -> 
         cache_creation = _int_or_zero(usage_obj.get("cache_creation_input_tokens", 0))
         input_tokens += cached + cache_creation
     else:
-        prompt_details = (
-            usage_obj.get("prompt_tokens_details") or usage_obj.get("input_tokens_details")
+        prompt_details = usage_obj.get("prompt_tokens_details") or usage_obj.get(
+            "input_tokens_details"
         )
         if isinstance(prompt_details, dict):
             cached = _int_or_zero(prompt_details.get("cached_tokens", 0))
@@ -145,14 +145,12 @@ def extract_usage(
         total_tokens = _int_or_zero(raw_total) if raw_total is not None else None
 
         cached = 0
-        has_anthropic_cache = hasattr(
-            usage_attr, "cache_read_input_tokens"
-        ) or hasattr(usage_attr, "cache_creation_input_tokens")
+        has_anthropic_cache = hasattr(usage_attr, "cache_read_input_tokens") or hasattr(
+            usage_attr, "cache_creation_input_tokens"
+        )
         if has_anthropic_cache:
             cached = _int_or_zero(getattr(usage_attr, "cache_read_input_tokens", 0))
-            cache_creation = _int_or_zero(
-                getattr(usage_attr, "cache_creation_input_tokens", 0)
-            )
+            cache_creation = _int_or_zero(getattr(usage_attr, "cache_creation_input_tokens", 0))
             input_tokens += cached + cache_creation
         else:
             details = getattr(usage_attr, "prompt_tokens_details", None) or getattr(

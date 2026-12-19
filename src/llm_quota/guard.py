@@ -262,6 +262,7 @@ class LimitContext:
         on_missing_usage: Literal["reservation", "chunks"] = "reservation",
     ) -> Iterator[Any]:
         """Yield a stream unchanged and reconcile the best usage observed."""
+
         def wrapped() -> Iterator[Any]:
             merged: Usage | None = None
             model: str | None = self.model
@@ -312,6 +313,7 @@ class LimitContext:
         on_missing_usage: Literal["reservation", "chunks"] = "reservation",
     ) -> AsyncIterator[Any]:
         """Asynchronously yield a stream unchanged and reconcile observed usage."""
+
         async def wrapped() -> AsyncIterator[Any]:
             merged: Usage | None = None
             model: str | None = self.model
