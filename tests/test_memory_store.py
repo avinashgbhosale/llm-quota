@@ -31,8 +31,11 @@ def test_committed_fixed_entries_are_compacted() -> None:
         with guard.limit("fixed", window=60):
             pass
 
-    bucket = ("fixed", "fixed", 60.0, 0)
-    assert len(store._buckets[bucket]) <= 2
+    buckets = [
+        entries for key, entries in store._buckets.items() if key[:3] == ("fixed", "fixed", 60.0)
+    ]
+    assert len(buckets) == 1
+    assert len(buckets[0]) <= 2
 
 
 def test_old_fixed_buckets_are_pruned_on_reserve() -> None:
