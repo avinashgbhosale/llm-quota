@@ -85,6 +85,7 @@ class Policy:
 
     @property
     def window_seconds(self) -> float | None:
+        """Return the configured window in seconds, or None for lifetime usage."""
         return parse_window(self.window)
 
 
@@ -111,6 +112,7 @@ class Usage:
 
     @property
     def effective_total_tokens(self) -> int:
+        """Return total_tokens when set, otherwise input plus output tokens."""
         if self.total_tokens is not None:
             return self.total_tokens
         return self.input_tokens + self.output_tokens
@@ -178,6 +180,8 @@ class WarningEvent:
 
 @dataclass(frozen=True, slots=True)
 class UsageEvent:
+    """Committed usage and the context needed for logging or metrics."""
+
     scopes: tuple[str, ...]
     usage: Usage
     snapshots: dict[str, UsageSnapshot]
@@ -188,6 +192,8 @@ class UsageEvent:
 
 @dataclass(frozen=True, slots=True)
 class QuotaStatus:
+    """Current usage, remaining configured limits, and reset information."""
+
     scope: str
     usage: UsageSnapshot
     remaining: dict[Dimension, float]

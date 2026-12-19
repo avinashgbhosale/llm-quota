@@ -261,6 +261,7 @@ class RedisStore(QuotaStore):
         reservation_ttl: int = 300,
         clock: Callable[[], float] = time.time,
     ) -> None:
+        """Initialize Redis clients, key namespace, reservation TTL, and clock."""
         if client is None and async_client is None:
             raise ValueError("Provide at least one of 'client' or 'async_client'")
         self._client = client
@@ -461,12 +462,14 @@ class RedisStore(QuotaStore):
     # --- Sync API ---
 
     def reserve(self, scopes: Sequence[Scope], reservation: Reservation) -> ReserveResult:
+        """Atomically reserve capacity for all scopes using a Redis Lua script."""
         client = self._require_sync()
         reservation_id, keys, payload, resets = self._build_reserve_args(scopes, reservation)
         raw = client.eval(_RESERVE_LUA, len(keys), *keys, payload)
         return self._parse_reserve_result(reservation_id, scopes, resets, raw)
 
     def commit(self, reservation_id: str, usage: Usage) -> dict[str, UsageSnapshot]:
+        """Reconcile a reservation and return updated snapshots for its scopes."""
         client = self._require_sync()
         raw = client.eval(
             _COMMIT_LUA,
@@ -477,10 +480,12 @@ class RedisStore(QuotaStore):
         return self._parse_commit_result(raw)
 
     def release(self, reservation_id: str) -> None:
+        """Release a reservation using Redis."""
         client = self._require_sync()
         client.eval(_RELEASE_LUA, 1, self._res_key(reservation_id))
 
     def get_usage(self, scope: str, policy: Policy) -> UsageSnapshot:
+        """Return current Redis usage for a scope and policy window."""
         client = self._require_sync()
         now = self._clock()
         ukey, pkey, weight, reset_in, _ = self._bucket_key_and_reset(scope, policy, now)
@@ -502,6 +507,7 @@ class RedisStore(QuotaStore):
         )
 
     def reset(self, scope: str | None = None) -> None:
+        """Delete one exact scope's buckets, or all keys under the configured prefix."""
         client = self._require_sync()
         if scope is None:
             keys = list(client.scan_iter(match=f"{self._prefix}:*"))
@@ -516,12 +522,14 @@ class RedisStore(QuotaStore):
     # --- Async API ---
 
     async def areserve(self, scopes: Sequence[Scope], reservation: Reservation) -> ReserveResult:
+        """Atomically reserve capacity for all scopes with the async Redis client."""
         client = self._require_async()
         reservation_id, keys, payload, resets = self._build_reserve_args(scopes, reservation)
         raw = await client.eval(_RESERVE_LUA, len(keys), *keys, payload)
         return self._parse_reserve_result(reservation_id, scopes, resets, raw)
 
     async def acommit(self, reservation_id: str, usage: Usage) -> dict[str, UsageSnapshot]:
+        """Reconcile a reservation with actual usage using the async client."""
         client = self._require_async()
         raw = await client.eval(
             _COMMIT_LUA,
@@ -532,10 +540,12 @@ class RedisStore(QuotaStore):
         return self._parse_commit_result(raw)
 
     async def arelease(self, reservation_id: str) -> None:
+        """Release a reservation using the async Redis client."""
         client = self._require_async()
         await client.eval(_RELEASE_LUA, 1, self._res_key(reservation_id))
 
     async def aget_usage(self, scope: str, policy: Policy) -> UsageSnapshot:
+        """Return current Redis usage for a scope and policy window asynchronously."""
         client = self._require_async()
         now = self._clock()
         ukey, pkey, weight, reset_in, _ = self._bucket_key_and_reset(scope, policy, now)
@@ -561,6 +571,7 @@ class RedisStore(QuotaStore):
         )
 
     async def areset(self, scope: str | None = None) -> None:
+        """Delete one exact scope's buckets, or all keys under the prefix asynchronously."""
         client = self._require_async()
         if scope is None:
             keys = [k async for k in client.scan_iter(match=f"{self._prefix}:*")]

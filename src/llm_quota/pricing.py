@@ -20,6 +20,7 @@ class ModelPrice:
         output_tokens: int = 0,
         cached_input_tokens: int = 0,
     ) -> float:
+        """Calculate cost in USD, applying the cached-input rate when configured."""
         billable_input = max(0, input_tokens - cached_input_tokens)
         cached_rate = (
             self.cached_input_per_1m if self.cached_input_per_1m is not None else self.input_per_1m
@@ -70,6 +71,7 @@ class PricingRegistry:
         *,
         include_defaults: bool = True,
     ) -> None:
+        """Create a pricing registry, optionally seeded with the reference rates."""
         self._prices: dict[str, ModelPrice] = {}
         if include_defaults:
             self._prices.update(DEFAULT_MODEL_PRICES)
@@ -78,13 +80,16 @@ class PricingRegistry:
                 self._prices[name.lower()] = price
 
     def register(self, model: str, price: ModelPrice) -> None:
+        """Register or replace an exact model rate."""
         self._prices[model.lower()] = price
 
     def register_many(self, prices: dict[str, ModelPrice]) -> None:
+        """Register or replace multiple model rates."""
         for name, price in prices.items():
             self._prices[name.lower()] = price
 
     def lookup(self, model: str) -> ModelPrice | None:
+        """Find an exact rate or the longest matching model prefix."""
         key = model.lower().strip()
         if key in self._prices:
             return self._prices[key]
@@ -108,6 +113,7 @@ class PricingRegistry:
         output_tokens: int = 0,
         cached_input_tokens: int = 0,
     ) -> float | None:
+        """Calculate a model's cost, returning None when no rate matches."""
         price = self.lookup(model)
         if price is None:
             return None
@@ -124,6 +130,7 @@ class PricingRegistry:
         *,
         include_defaults: bool = True,
     ) -> PricingRegistry:
+        """Load model rates from a JSON object keyed by model name."""
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
         prices = {
             name: ModelPrice(

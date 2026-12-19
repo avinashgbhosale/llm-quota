@@ -30,6 +30,7 @@ class BudgetExceededError(QuotaError):
         retry_after: float | None = None,
         message: str | None = None,
     ) -> None:
+        """Create a breach error with the scope, limit, observed usage, and retry delay."""
         self.scope = scope
         self.dimension = dimension
         self.limit = limit

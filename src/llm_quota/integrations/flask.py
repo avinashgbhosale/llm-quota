@@ -23,6 +23,7 @@ class FlaskQuota:
         exclude_paths: Sequence[str] = (),
         **limit_kwargs: Any,
     ) -> None:
+        """Configure Flask quota hooks and optionally initialize an app."""
         self.guard = guard
         self.scope_fn = scope_fn
         self.policy = policy
@@ -32,6 +33,7 @@ class FlaskQuota:
             self.init_app(app)
 
     def init_app(self, app: Any) -> None:
+        """Register error handling and optional request-wide quota hooks."""
         from flask import g, jsonify, request
 
         app.extensions["llm_quota"] = self
