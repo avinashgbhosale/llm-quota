@@ -201,11 +201,18 @@ class InMemoryStore(QuotaStore):
             for scope in scopes:
                 if scope.policy.window_mode == "fixed" and scope.policy.window_seconds is not None:
                     current_bucket_id = int(now // scope.policy.window_seconds)
-                    self._prune_fixed_buckets(
+                    current_bucket_key = (
                         scope.key,
+                        "fixed",
                         scope.policy.window_seconds,
                         current_bucket_id,
                     )
+                    if current_bucket_key not in self._buckets:
+                        self._prune_fixed_buckets(
+                            scope.key,
+                            scope.policy.window_seconds,
+                            current_bucket_id,
+                        )
                 bkey, snap = self._prune_and_snapshot(scope.key, scope.policy, now)
                 bucket_keys.append(bkey)
                 snapshots[scope.key] = snap
