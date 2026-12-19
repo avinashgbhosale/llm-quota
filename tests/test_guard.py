@@ -153,6 +153,13 @@ def test_explicit_input_estimate_counts_toward_token_limit() -> None:
     assert caught.value.requested == 5_000
 
 
+def test_unpriced_usage_keeps_estimated_cost() -> None:
+    guard = QuotaGuard()
+    with guard.limit("unpriced", estimated_cost_usd=0.10) as context:
+        context.record_usage(input_tokens=3, model="unknown-model")
+    assert guard.get_usage("unpriced").cost_usd == 0.10
+
+
 @pytest.mark.asyncio
 async def test_async_decorator_and_status() -> None:
     guard = QuotaGuard()

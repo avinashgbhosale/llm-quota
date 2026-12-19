@@ -381,7 +381,8 @@ class LimitContext:
         out_tok = sum(u.output_tokens for u in self._recorded_parts)
         tot_tok = sum(u.effective_total_tokens for u in self._recorded_parts)
         cached_tok = sum(u.cached_input_tokens for u in self._recorded_parts)
-        cost = sum(u.cost_usd for u in self._recorded_parts if u.cost_usd is not None)
+        priced_parts = [u.cost_usd for u in self._recorded_parts if u.cost_usd is not None]
+        cost = sum(priced_parts) if priced_parts else self._reservation.cost_usd
         reqs = max(1, sum(u.requests for u in self._recorded_parts))
         return Usage(
             input_tokens=in_tok,
