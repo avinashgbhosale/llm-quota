@@ -32,6 +32,21 @@ def test_early_break_reservation_and_chunk_fallback() -> None:
     assert usage.tokens == 8
 
 
+def test_sync_iterator_closed_on_context_exit() -> None:
+    guard = QuotaGuard()
+
+    def stream():
+        yield {"usage": {"input_tokens": 4, "output_tokens": 3}}
+        yield {"delta": "later"}
+
+    with guard.limit(scope="sync-close") as quota:
+        iterator = quota.wrap_stream(stream())
+        next(iterator)
+    usage = guard.get_usage("sync-close")
+    assert usage.input_tokens == 4
+    assert usage.output_tokens == 3
+
+
 def test_anthropic_events_and_exception() -> None:
     guard = QuotaGuard()
     events = [
@@ -100,3 +115,19 @@ async def test_async_stream_cancellation_commits_reservation() -> None:
             async for _item in ctx.wrap_astream(cancelled()):
                 pass
     assert guard.get_usage("cancelled").tokens == 9
+
+
+@pytest.mark.asyncio
+async def test_async_stream_closed_on_context_exit_after_break() -> None:
+    guard = QuotaGuard()
+
+    async def stream():
+        yield {"usage": {"input_tokens": 4, "output_tokens": 3}}
+        yield {"delta": "later"}
+
+    async with guard.limit(scope="async-close") as quota:
+        async for _item in quota.wrap_astream(stream()):
+            break
+    usage = guard.get_usage("async-close")
+    assert usage.input_tokens == 4
+    assert usage.output_tokens == 3

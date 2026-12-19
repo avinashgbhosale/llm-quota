@@ -170,6 +170,7 @@ class LimitContext:
         self._reservation_id: str | None = None
         self._start_perf: float = 0.0
         self._recorded_parts: list[Usage] = []
+        self._streams: list[Any] = []
         self._closed: bool = False
         self._commit_on_error: bool = False
 
@@ -261,88 +262,98 @@ class LimitContext:
         on_missing_usage: Literal["reservation", "chunks"] = "reservation",
     ) -> Iterator[Any]:
         """Yield a stream unchanged and reconcile the best usage observed."""
-        merged: Usage | None = None
-        model: str | None = self.model
-        yielded = 0
-        try:
-            for chunk in stream:
-                extracted = extract_usage(
-                    chunk,
-                    custom_extractors=self._guard.extractors,
-                )
-                message = (
-                    chunk.get("message")
-                    if isinstance(chunk, dict)
-                    else getattr(chunk, "message", None)
-                )
-                if extracted is None and message is not None:
+        def wrapped() -> Iterator[Any]:
+            merged: Usage | None = None
+            model: str | None = self.model
+            yielded = 0
+            try:
+                for chunk in stream:
                     extracted = extract_usage(
-                        message,
+                        chunk,
                         custom_extractors=self._guard.extractors,
                     )
-                if extracted is not None:
-                    merged = merge_usage_max(merged, extracted)
-                    if extracted.model:
-                        model = extracted.model
-                yielded += 1
-                yield chunk
-        finally:
-            if merged is not None:
-                self.record(merged, model=model)
-            elif on_missing_usage == "chunks":
-                self.record_usage(
-                    input_tokens=self._reservation.input_tokens,
-                    output_tokens=yielded,
-                    total_tokens=self._reservation.input_tokens + yielded,
-                    model=model,
-                )
-            else:
-                self._commit_on_error = True
+                    message = (
+                        chunk.get("message")
+                        if isinstance(chunk, dict)
+                        else getattr(chunk, "message", None)
+                    )
+                    if extracted is None and message is not None:
+                        extracted = extract_usage(
+                            message,
+                            custom_extractors=self._guard.extractors,
+                        )
+                    if extracted is not None:
+                        merged = merge_usage_max(merged, extracted)
+                        if extracted.model:
+                            model = extracted.model
+                    yielded += 1
+                    yield chunk
+            finally:
+                if merged is not None:
+                    self.record(merged, model=model)
+                elif on_missing_usage == "chunks":
+                    self.record_usage(
+                        input_tokens=self._reservation.input_tokens,
+                        output_tokens=yielded,
+                        total_tokens=self._reservation.input_tokens + yielded,
+                        model=model,
+                    )
+                else:
+                    self._commit_on_error = True
 
-    async def wrap_astream(
+        generator = wrapped()
+        self._streams.append(generator)
+        return generator
+
+    def wrap_astream(
         self,
         stream: AsyncIterable[Any],
         *,
         on_missing_usage: Literal["reservation", "chunks"] = "reservation",
     ) -> AsyncIterator[Any]:
         """Asynchronously yield a stream unchanged and reconcile observed usage."""
-        merged: Usage | None = None
-        model: str | None = self.model
-        yielded = 0
-        try:
-            async for chunk in stream:
-                extracted = extract_usage(
-                    chunk,
-                    custom_extractors=self._guard.extractors,
-                )
-                message = (
-                    chunk.get("message")
-                    if isinstance(chunk, dict)
-                    else getattr(chunk, "message", None)
-                )
-                if extracted is None and message is not None:
+        async def wrapped() -> AsyncIterator[Any]:
+            merged: Usage | None = None
+            model: str | None = self.model
+            yielded = 0
+            try:
+                async for chunk in stream:
                     extracted = extract_usage(
-                        message,
+                        chunk,
                         custom_extractors=self._guard.extractors,
                     )
-                if extracted is not None:
-                    merged = merge_usage_max(merged, extracted)
-                    if extracted.model:
-                        model = extracted.model
-                yielded += 1
-                yield chunk
-        finally:
-            if merged is not None:
-                self.record(merged, model=model)
-            elif on_missing_usage == "chunks":
-                self.record_usage(
-                    input_tokens=self._reservation.input_tokens,
-                    output_tokens=yielded,
-                    total_tokens=self._reservation.input_tokens + yielded,
-                    model=model,
-                )
-            else:
-                self._commit_on_error = True
+                    message = (
+                        chunk.get("message")
+                        if isinstance(chunk, dict)
+                        else getattr(chunk, "message", None)
+                    )
+                    if extracted is None and message is not None:
+                        extracted = extract_usage(
+                            message,
+                            custom_extractors=self._guard.extractors,
+                        )
+                    if extracted is not None:
+                        merged = merge_usage_max(merged, extracted)
+                        if extracted.model:
+                            model = extracted.model
+                    yielded += 1
+                    yield chunk
+            finally:
+                if merged is not None:
+                    self.record(merged, model=model)
+                elif on_missing_usage == "chunks":
+                    self.record_usage(
+                        input_tokens=self._reservation.input_tokens,
+                        output_tokens=yielded,
+                        total_tokens=self._reservation.input_tokens + yielded,
+                        model=model,
+                    )
+                else:
+                    self._commit_on_error = True
+
+        generator = wrapped()
+        self._streams.append(generator)
+        return generator
 
     def _resolve_cost(self, usage: Usage) -> Usage:
         if usage.cost_usd is not None or not usage.model:
@@ -443,6 +454,9 @@ class LimitContext:
             return
         self._closed = True
         self.elapsed_ms = (time.perf_counter() - self._start_perf) * 1000.0
+        for stream in reversed(self._streams):
+            if inspect.isgenerator(stream):
+                stream.close()
 
         if (
             exc_type is not None
@@ -476,6 +490,12 @@ class LimitContext:
             return
         self._closed = True
         self.elapsed_ms = (time.perf_counter() - self._start_perf) * 1000.0
+        for stream in reversed(self._streams):
+            if inspect.isasyncgen(stream):
+                await stream.aclose()
+            elif inspect.isgenerator(stream):
+                stream.close()
+        self._streams.clear()
 
         if (
             exc_type is not None
