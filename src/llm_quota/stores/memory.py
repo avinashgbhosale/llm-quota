@@ -5,6 +5,7 @@ import time
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from llm_quota.exceptions import Dimension
 from llm_quota.stores.base import QuotaStore
@@ -17,6 +18,8 @@ from llm_quota.types import (
     Usage,
     UsageSnapshot,
 )
+
+BucketKey = tuple[str, Literal["lifetime", "rolling", "fixed"], float | None, int | None]
 
 
 @dataclass(slots=True)
@@ -33,7 +36,7 @@ class _Entry:
 @dataclass(slots=True)
 class _ActiveReservation:
     scopes: tuple[Scope, ...]
-    bucket_keys: tuple[str, ...]
+    bucket_keys: tuple[BucketKey, ...]
 
 
 def _check_policy_breach(
@@ -86,24 +89,61 @@ class InMemoryStore(QuotaStore):
     def __init__(self, *, clock: Callable[[], float] = time.time) -> None:
         self._clock = clock
         self._lock = threading.RLock()
-        self._buckets: dict[str, list[_Entry]] = {}
+        self._buckets: dict[BucketKey, list[_Entry]] = {}
         self._reservations: dict[str, _ActiveReservation] = {}
 
-    def _bucket_key(self, scope: str, policy: Policy, now: float) -> tuple[str, float | None]:
+    def _bucket_key(
+        self, scope: str, policy: Policy, now: float
+    ) -> tuple[BucketKey, float | None]:
         window_seconds = policy.window_seconds
         if window_seconds is None:
-            return f"{scope}:lifetime", None
+            return (scope, "lifetime", None, None), None
         if policy.window_mode == "rolling":
-            return f"{scope}:rolling:{window_seconds:g}", window_seconds
+            return (scope, "rolling", window_seconds, None), window_seconds
         bucket_id = int(now // window_seconds)
-        return f"{scope}:fixed:{window_seconds:g}:{bucket_id}", window_seconds
+        return (scope, "fixed", window_seconds, bucket_id), window_seconds
+
+    def _prune_fixed_buckets(self, scope: str, window_seconds: float, bucket_id: int) -> None:
+        active_keys = {
+            key for active in self._reservations.values() for key in active.bucket_keys
+        }
+        for key in tuple(self._buckets):
+            if (
+                key[0] == scope
+                and key[1] == "fixed"
+                and key[2] == window_seconds
+                and key[3] is not None
+                and key[3] < bucket_id
+                and key not in active_keys
+            ):
+                self._buckets.pop(key, None)
+
+    def _compact_bucket(self, key: BucketKey) -> None:
+        if key[1] == "rolling":
+            return
+        entries = self._buckets.get(key, [])
+        committed = [entry for entry in entries if entry.reservation_id is None]
+        if len(committed) <= 1:
+            return
+        pending = [entry for entry in entries if entry.reservation_id is not None]
+        self._buckets[key] = [
+            _Entry(
+                timestamp=min(entry.timestamp for entry in committed),
+                cost_usd=sum(entry.cost_usd for entry in committed),
+                tokens=sum(entry.tokens for entry in committed),
+                input_tokens=sum(entry.input_tokens for entry in committed),
+                output_tokens=sum(entry.output_tokens for entry in committed),
+                requests=sum(entry.requests for entry in committed),
+            ),
+            *pending,
+        ]
 
     def _prune_and_snapshot(
         self,
         scope: str,
         policy: Policy,
         now: float,
-    ) -> tuple[str, UsageSnapshot]:
+    ) -> tuple[BucketKey, UsageSnapshot]:
         bucket_key, window_seconds = self._bucket_key(scope, policy, now)
         entries = self._buckets.get(bucket_key)
 
@@ -158,11 +198,18 @@ class InMemoryStore(QuotaStore):
     def reserve(self, scopes: Sequence[Scope], reservation: Reservation) -> ReserveResult:
         with self._lock:
             now = self._clock()
-            bucket_keys: list[str] = []
+            bucket_keys: list[BucketKey] = []
             snapshots: dict[str, UsageSnapshot] = {}
             soft_breaches: list[tuple[Scope, Breach]] = []
 
             for scope in scopes:
+                if scope.policy.window_mode == "fixed" and scope.policy.window_seconds is not None:
+                    current_bucket_id = int(now // scope.policy.window_seconds)
+                    self._prune_fixed_buckets(
+                        scope.key,
+                        scope.policy.window_seconds,
+                        current_bucket_id,
+                    )
                 bkey, snap = self._prune_and_snapshot(scope.key, scope.policy, now)
                 bucket_keys.append(bkey)
                 snapshots[scope.key] = snap
@@ -252,6 +299,7 @@ class InMemoryStore(QuotaStore):
                             reservation_id=None,
                         )
                     )
+                self._compact_bucket(bkey)
                 _, snap = self._prune_and_snapshot(scope.key, scope.policy, now)
                 snapshots[scope.key] = snap
 
@@ -284,6 +332,5 @@ class InMemoryStore(QuotaStore):
                 self._buckets.clear()
                 self._reservations.clear()
                 return
-            prefix = f"{scope}:"
-            for key in [k for k in self._buckets if k.startswith(prefix)]:
+            for key in [key for key in self._buckets if key[0] == scope]:
                 self._buckets.pop(key, None)
