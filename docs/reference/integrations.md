@@ -15,8 +15,6 @@
 ## Flask
 
 ::: llm_quota.integrations.flask.FlaskQuota
-    options:
-      members: true
 
 ::: llm_quota.integrations.flask.current_quota
 
