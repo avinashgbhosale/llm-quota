@@ -105,6 +105,24 @@ def test_redis_sliding_window_weight() -> None:
     assert next_result.allowed is True
 
 
+def test_commit_does_not_recreate_expired_bucket() -> None:
+    client = fakeredis.FakeRedis(decode_responses=True)
+    clock = Clock()
+    store = RedisStore(client, key_prefix="expired", clock=clock)
+    policy = Policy(window=10)
+    scope = Scope("expired", policy)
+    key = store._bucket_key_and_reset("expired", policy, clock.value)[0]
+
+    result = store.reserve([scope], Reservation(requests=1))
+    assert result.reservation_id is not None
+    client.delete(key)
+
+    snapshots = store.commit(result.reservation_id, Usage(requests=1))
+
+    assert client.exists(key) == 0
+    assert snapshots["expired"].requests == 0
+
+
 @pytest.mark.asyncio
 async def test_redis_async_reserve_commit_and_usage() -> None:
     client = fakeredis.FakeAsyncRedis(decode_responses=True)

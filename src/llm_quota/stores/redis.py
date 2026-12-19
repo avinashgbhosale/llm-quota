@@ -155,20 +155,32 @@ local d_req = (actual.requests or 0) - (prev.requests or 0)
 local snapshots = {}
 for i = 1, #buckets do
     local ukey = buckets[i].ukey
-    local new_cost = tonumber(redis.call("HINCRBYFLOAT", ukey, "cost_usd", d_cost))
-    local new_tokens = tonumber(redis.call("HINCRBY", ukey, "tokens", d_tokens))
-    local new_in = tonumber(redis.call("HINCRBY", ukey, "input_tokens", d_in))
-    local new_out = tonumber(redis.call("HINCRBY", ukey, "output_tokens", d_out))
-    local new_req = tonumber(redis.call("HINCRBY", ukey, "requests", d_req))
-    snapshots[i] = {
-        scope = buckets[i].scope,
-        cost_usd = math.max(0, new_cost),
-        tokens = math.max(0, new_tokens),
-        input_tokens = math.max(0, new_in),
-        output_tokens = math.max(0, new_out),
-        requests = math.max(0, new_req),
-        reset_in = buckets[i].reset_in,
-    }
+    if redis.call("EXISTS", ukey) == 0 then
+        snapshots[i] = {
+            scope = buckets[i].scope,
+            cost_usd = 0,
+            tokens = 0,
+            input_tokens = 0,
+            output_tokens = 0,
+            requests = 0,
+            reset_in = buckets[i].reset_in,
+        }
+    else
+        local new_cost = tonumber(redis.call("HINCRBYFLOAT", ukey, "cost_usd", d_cost))
+        local new_tokens = tonumber(redis.call("HINCRBY", ukey, "tokens", d_tokens))
+        local new_in = tonumber(redis.call("HINCRBY", ukey, "input_tokens", d_in))
+        local new_out = tonumber(redis.call("HINCRBY", ukey, "output_tokens", d_out))
+        local new_req = tonumber(redis.call("HINCRBY", ukey, "requests", d_req))
+        snapshots[i] = {
+            scope = buckets[i].scope,
+            cost_usd = math.max(0, new_cost),
+            tokens = math.max(0, new_tokens),
+            input_tokens = math.max(0, new_in),
+            output_tokens = math.max(0, new_out),
+            requests = math.max(0, new_req),
+            reset_in = buckets[i].reset_in,
+        }
+    end
 end
 
 return cjson.encode({found = true, snapshots = snapshots})
@@ -190,20 +202,22 @@ local buckets = res.buckets
 
 for i = 1, #buckets do
     local ukey = buckets[i].ukey
-    if (prev.cost_usd or 0) ~= 0 then
-        redis.call("HINCRBYFLOAT", ukey, "cost_usd", -(prev.cost_usd or 0))
-    end
-    if (prev.tokens or 0) ~= 0 then
-        redis.call("HINCRBY", ukey, "tokens", -(prev.tokens or 0))
-    end
-    if (prev.input_tokens or 0) ~= 0 then
-        redis.call("HINCRBY", ukey, "input_tokens", -(prev.input_tokens or 0))
-    end
-    if (prev.output_tokens or 0) ~= 0 then
-        redis.call("HINCRBY", ukey, "output_tokens", -(prev.output_tokens or 0))
-    end
-    if (prev.requests or 0) ~= 0 then
-        redis.call("HINCRBY", ukey, "requests", -(prev.requests or 0))
+    if redis.call("EXISTS", ukey) ~= 0 then
+        if (prev.cost_usd or 0) ~= 0 then
+            redis.call("HINCRBYFLOAT", ukey, "cost_usd", -(prev.cost_usd or 0))
+        end
+        if (prev.tokens or 0) ~= 0 then
+            redis.call("HINCRBY", ukey, "tokens", -(prev.tokens or 0))
+        end
+        if (prev.input_tokens or 0) ~= 0 then
+            redis.call("HINCRBY", ukey, "input_tokens", -(prev.input_tokens or 0))
+        end
+        if (prev.output_tokens or 0) ~= 0 then
+            redis.call("HINCRBY", ukey, "output_tokens", -(prev.output_tokens or 0))
+        end
+        if (prev.requests or 0) ~= 0 then
+            redis.call("HINCRBY", ukey, "requests", -(prev.requests or 0))
+        end
     end
 end
 return 1
