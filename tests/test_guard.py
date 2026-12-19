@@ -142,6 +142,17 @@ def test_decorator_estimates_prompt_per_call() -> None:
     assert guard.get_usage("prompt-decorator").input_tokens == 2
 
 
+def test_explicit_input_estimate_counts_toward_token_limit() -> None:
+    guard = QuotaGuard()
+    with (
+        pytest.raises(BudgetExceededError) as caught,
+        guard.limit("u", max_tokens=1_000, estimated_input_tokens=5_000),
+    ):
+        pass
+    assert caught.value.dimension == "tokens"
+    assert caught.value.requested == 5_000
+
+
 @pytest.mark.asyncio
 async def test_async_decorator_and_status() -> None:
     guard = QuotaGuard()

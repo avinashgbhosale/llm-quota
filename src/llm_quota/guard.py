@@ -579,18 +579,15 @@ class _LimitHandle:
         prompt = self._prompt if self._prompt is not None else prompt_override
         estimated_input = self._estimated_input_tokens
         estimated_output = self._estimated_output_tokens
-        derived = False
         if estimated_input is None and prompt is not None:
             estimated_input = _estimate_with_counter(prompt, self._guard.token_counter)
-            derived = True
         if estimated_output is None and self._max_completion_tokens is not None:
             estimated_output = self._max_completion_tokens
-            derived = True
         input_tokens = estimated_input if estimated_input is not None else 0
         output_tokens = estimated_output if estimated_output is not None else 0
         tokens = self._estimated_tokens
         if tokens is None:
-            tokens = input_tokens + output_tokens if derived else 0
+            tokens = input_tokens + output_tokens
         cost = self._estimated_cost_usd
         if cost is None:
             cost = (
