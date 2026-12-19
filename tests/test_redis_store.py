@@ -59,6 +59,22 @@ def test_redis_reserve_commit_release_multiscope_and_reset() -> None:
     assert guard.get_usage("one", Policy(max_requests=1)).requests == 0
 
 
+def test_redis_scoped_reset_escapes_globs_and_scope_prefixes() -> None:
+    client = fakeredis.FakeRedis(decode_responses=True)
+    guard = QuotaGuard(store=RedisStore(client, key_prefix="scoped-reset"))
+    for scope in ("tenant:1", "tenant:1:agent", "tenant:*", "tenant:other"):
+        with guard.limit(scope):
+            pass
+
+    guard.reset("tenant:1")
+    assert guard.get_usage("tenant:1").requests == 0
+    assert guard.get_usage("tenant:1:agent").requests == 1
+
+    guard.reset("tenant:*")
+    assert guard.get_usage("tenant:*").requests == 0
+    assert guard.get_usage("tenant:other").requests == 1
+
+
 def test_redis_soft_breach_and_status() -> None:
     store, _ = _sync_store()
     events = []
@@ -196,6 +212,23 @@ async def test_redis_async_multi_scope_soft_breach_release_reset_and_rolling() -
     assert under_limit.breach is not None and under_limit.breach.used == 5
     await rolling_store.areset("s")
     assert (await rolling_store.aget_usage("s", rolling_policy)).tokens == 0
+
+
+@pytest.mark.asyncio
+async def test_redis_async_scoped_reset_escapes_globs_and_scope_prefixes() -> None:
+    client = fakeredis.FakeAsyncRedis(decode_responses=True)
+    guard = QuotaGuard(store=RedisStore(async_client=client, key_prefix="async-scoped-reset"))
+    for scope in ("tenant:1", "tenant:1:agent", "tenant:*", "tenant:other"):
+        async with guard.limit(scope):
+            pass
+
+    await guard.areset("tenant:1")
+    assert (await guard.aget_usage("tenant:1")).requests == 0
+    assert (await guard.aget_usage("tenant:1:agent")).requests == 1
+
+    await guard.areset("tenant:*")
+    assert (await guard.aget_usage("tenant:*")).requests == 0
+    assert (await guard.aget_usage("tenant:other")).requests == 1
 
 
 def test_real_redis_when_configured() -> None:

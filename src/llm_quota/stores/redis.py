@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
 from llm_quota.exceptions import Dimension
@@ -17,6 +18,23 @@ from llm_quota.types import (
     Usage,
     UsageSnapshot,
 )
+
+
+def _escape_glob(value: str) -> str:
+    return "".join(f"\\{char}" if char in "*?[]\\" else char for char in value)
+
+
+def _scoped_bucket_keys(keys: Iterable[Any], literal_prefix: str) -> list[Any]:
+    selected = []
+    for key in keys:
+        key_text = key.decode("utf-8") if isinstance(key, bytes) else str(key)
+        if not key_text.startswith(literal_prefix):
+            continue
+        remainder = key_text[len(literal_prefix) :]
+        if re.fullmatch(r"^(lifetime|[^:]+:-?\d+)$", remainder):
+            selected.append(key)
+    return selected
+
 
 # Atomic multi-scope reserve script.
 # KEYS: [current_1..current_n, previous_1..previous_n, reservation_key]
@@ -485,8 +503,13 @@ class RedisStore(QuotaStore):
 
     def reset(self, scope: str | None = None) -> None:
         client = self._require_sync()
-        pattern = f"{self._prefix}:u:{scope}:*" if scope is not None else f"{self._prefix}:*"
-        keys = list(client.scan_iter(match=pattern))
+        if scope is None:
+            keys = list(client.scan_iter(match=f"{self._prefix}:*"))
+        else:
+            literal_prefix = f"{self._prefix}:u:{scope}:"
+            escaped_scope = _escape_glob(scope)
+            pattern = f"{self._prefix}:u:{escaped_scope}:*"
+            keys = _scoped_bucket_keys(client.scan_iter(match=pattern), literal_prefix)
         if keys:
             client.delete(*keys)
 
@@ -539,7 +562,13 @@ class RedisStore(QuotaStore):
 
     async def areset(self, scope: str | None = None) -> None:
         client = self._require_async()
-        pattern = f"{self._prefix}:u:{scope}:*" if scope is not None else f"{self._prefix}:*"
-        keys = [k async for k in client.scan_iter(match=pattern)]
+        if scope is None:
+            keys = [k async for k in client.scan_iter(match=f"{self._prefix}:*")]
+        else:
+            literal_prefix = f"{self._prefix}:u:{scope}:"
+            escaped_scope = _escape_glob(scope)
+            pattern = f"{self._prefix}:u:{escaped_scope}:*"
+            scanned_keys = [k async for k in client.scan_iter(match=pattern)]
+            keys = _scoped_bucket_keys(scanned_keys, literal_prefix)
         if keys:
             await client.delete(*keys)
