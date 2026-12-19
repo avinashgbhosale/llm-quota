@@ -457,8 +457,13 @@ class LimitContext:
         self._closed = True
         self.elapsed_ms = (time.perf_counter() - self._start_perf) * 1000.0
         for stream in reversed(self._streams):
-            if inspect.isgenerator(stream):
-                stream.close()
+            try:
+                close = getattr(stream, "close", None)
+                if callable(close):
+                    close()
+            except (RuntimeError, ValueError):
+                pass
+        self._streams.clear()
 
         if (
             exc_type is not None
@@ -493,10 +498,16 @@ class LimitContext:
         self._closed = True
         self.elapsed_ms = (time.perf_counter() - self._start_perf) * 1000.0
         for stream in reversed(self._streams):
-            if inspect.isasyncgen(stream):
-                await stream.aclose()
-            elif inspect.isgenerator(stream):
-                stream.close()
+            try:
+                aclose = getattr(stream, "aclose", None)
+                if callable(aclose):
+                    await aclose()
+                else:
+                    close = getattr(stream, "close", None)
+                    if callable(close):
+                        close()
+            except (RuntimeError, ValueError):
+                pass
         self._streams.clear()
 
         if (

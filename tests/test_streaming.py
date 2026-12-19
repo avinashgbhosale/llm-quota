@@ -47,6 +47,22 @@ def test_sync_iterator_closed_on_context_exit() -> None:
     assert usage.output_tokens == 3
 
 
+def test_sync_stream_close_error_does_not_abort_commit() -> None:
+    class FailingStream:
+        def close(self) -> None:
+            raise RuntimeError("already running")
+
+    guard = QuotaGuard()
+    with guard.limit(scope="sync-close-error") as quota:
+        quota.record_usage(input_tokens=4, output_tokens=2)
+        quota._streams.append(FailingStream())
+
+    usage = guard.get_usage("sync-close-error")
+    assert usage.input_tokens == 4
+    assert usage.output_tokens == 2
+    assert quota._streams == []
+
+
 def test_anthropic_events_and_exception() -> None:
     guard = QuotaGuard()
     events = [
@@ -131,3 +147,20 @@ async def test_async_stream_closed_on_context_exit_after_break() -> None:
     usage = guard.get_usage("async-close")
     assert usage.input_tokens == 4
     assert usage.output_tokens == 3
+
+
+@pytest.mark.asyncio
+async def test_async_stream_close_error_does_not_abort_commit() -> None:
+    class FailingAsyncStream:
+        async def aclose(self) -> None:
+            raise RuntimeError("already running")
+
+    guard = QuotaGuard()
+    async with guard.limit(scope="async-close-error") as quota:
+        quota.record_usage(input_tokens=4, output_tokens=2)
+        quota._streams.append(FailingAsyncStream())
+
+    usage = guard.get_usage("async-close-error")
+    assert usage.input_tokens == 4
+    assert usage.output_tokens == 2
+    assert quota._streams == []
